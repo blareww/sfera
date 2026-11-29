@@ -6,9 +6,14 @@ function authController(string $route): never
     if ($route === "bootstrap") {
         method("GET");
         $u = currentUser(false);
+        $settings = siteSettings();
+        $registrationEnabled = $settings["registration"] === "1";
         respond([
             "csrf" => csrfToken(),
             "user" => $u ? publicUser($u) : null,
+            "registration_open" => $registrationEnabled && $settings["maintenance"] !== "1",
+            "registration_enabled" => $registrationEnabled,
+            "can_manage_registration" => $u && permission($u, "site.manage"),
         ]);
     }
     method("POST");
@@ -16,6 +21,19 @@ function authController(string $route): never
     if ($route === "logout") {
         destroySession();
         respond(["ok" => true]);
+    }
+    if ($route === "register") {
+        registerAccount($d);
+    }
+    if ($route === "registration") {
+        $admin = currentUser();
+        requirePermission($admin, "site.manage");
+        only($d, ["enabled"]);
+        $enabled = boolValue($d["enabled"] ?? null) === 1;
+        query("UPDATE site_settings SET setting_value=? WHERE setting_key='registration'", [
+            $enabled ? "1" : "0",
+        ]);
+        respond(["registration_enabled" => $enabled]);
     }
     if ($route === "login") {
         only($d, ["login", "password"]);
@@ -84,4 +102,41 @@ function authController(string $route): never
         ]);
     }
     fail(404, "Адрес не найден.");
+}
+
+function registerAccount(array $data): never
+{
+    if (currentUser(false)) {
+        fail(409, "Для регистрации выйдите из текущего аккаунта.");
+    }
+    $settings = siteSettings();
+    if ($settings["registration"] !== "1" || $settings["maintenance"] === "1") {
+        fail(503, "Регистрация закрыта.");
+    }
+    only($data, ["username", "email", "display_name", "password"]);
+    rateLimit("registration", ipHash(), 10, 3600);
+    $username = strtolower(field($data, "username", 32, 3));
+    if (!preg_match('/^[a-z][a-z0-9_]{2,31}$/D', $username)) {
+        fail(422, "Логин должен начинаться с латинской буквы. Используйте 3–32 буквы, цифры или подчёркивания.");
+    }
+    $email = strtolower(field($data, "email", 254, 3));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        fail(422, "Проверьте адрес электронной почты.");
+    }
+    $name = field($data, "display_name", 80, 1);
+    $hash = hashPassword(validatePassword($data["password"] ?? null));
+    try {
+        transaction(function () use ($username, $email, $name, $hash): void {
+            query("INSERT INTO users(username,email,display_name,password_hash) VALUES(?,?,?,?)", [
+                $username, $email, $name, $hash,
+            ]);
+            query("INSERT INTO profiles(user_id) VALUES(?)", [(int) db()->lastInsertId()]);
+        });
+    } catch (\PDOException $error) {
+        if ((int) ($error->errorInfo[1] ?? 0) === 1062) {
+            fail(409, "Логин или адрес уже используется.");
+        }
+        throw $error;
+    }
+    respond(["ok" => true], 201);
 }
