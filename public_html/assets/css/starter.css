@@ -11,8 +11,9 @@ button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
 @media (max-width: 40rem) { main { margin: 1rem; padding: 1.25rem; } }
 
 .feed { margin-top: 1.5rem; }
-.empty-feed, .composer { padding: 1rem; border: 1px solid #dce2ef; border-radius: .75rem; background: #f7f9fc; }
-.empty-feed-title { margin-top: 0; font-weight: 700; }
+.empty-feed, .composer, .feed-post { padding: 1rem; border: 1px solid #dce2ef; border-radius: .75rem; background: #f7f9fc; }
+.empty-feed, .composer { margin-top: 1rem; }
+.empty-feed-title { margin: 0; font-weight: 700; }
 .composer h3 { margin-top: 0; }
 .composer label { margin-bottom: .4rem; }
 .composer textarea {
@@ -31,6 +32,13 @@ button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
 .post-preview { margin-top: 1rem; padding: .75rem; background: white; border-radius: .4rem; }
 .post-preview h4 { margin: 0 0 .5rem; }
 .post-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#feed-status:empty, .feed-posts:empty { display: none; }
+#composer-error { color: #a12222; }
+.feed-posts { list-style: none; margin: 1rem 0; padding: 0; }
+.feed-post + .feed-post { margin-top: .75rem; }
+.feed-post h3 { margin: 0 0 .3rem; overflow-wrap: anywhere; }
+.feed-post time { color: #4a5671; font-size: .9rem; }
+.feed-post p { margin: .75rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .home-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
 .home-nav button[aria-pressed="true"] { border: 1px solid #2345a4; background: #e9efff; color: #192238; }

@@ -50,25 +50,29 @@ require __DIR__ . '/app/bootstrap.php';
         </nav>
         <section id="feed" class="feed" aria-labelledby="feed-title">
             <h2 id="feed-title">Лента</h2>
-            <div id="empty-feed" class="empty-feed">
+            <button id="open-composer" class="primary-button" type="button">Создать публикацию</button>
+            <div id="empty-feed" class="empty-feed" hidden>
                 <p class="empty-feed-title">Публикаций пока нет</p>
-                <p>Начните с первой записи.</p>
-                <button id="open-composer" class="primary-button" type="button">Создать публикацию</button>
             </div>
             <form id="composer" class="composer" aria-labelledby="composer-title" hidden>
                 <h3 id="composer-title">Новая публикация</h3>
                 <label for="post-text">Текст публикации</label>
                 <textarea id="post-text" rows="5" maxlength="2000" aria-describedby="composer-hint" required></textarea>
-                <p id="composer-hint">На этом этапе запись можно только посмотреть. Она не сохраняется.</p>
+                <p id="composer-hint">Запись будет видна вам и вашим друзьям.</p>
                 <div class="composer-actions">
-                    <button id="preview-button" class="primary-button" type="submit" disabled>Предпросмотр</button>
+                    <button id="publish-post" class="primary-button" type="submit" disabled>Опубликовать</button>
+                    <button id="preview-button" type="button" disabled>Предпросмотр</button>
                     <button id="close-composer" type="button">Назад к ленте</button>
                 </div>
+                <p id="composer-error" role="alert" hidden></p>
                 <div id="post-preview" class="post-preview" role="status" hidden>
                     <h4>Предпросмотр публикации</h4>
                     <p id="preview-text"></p>
                 </div>
             </form>
+            <p id="feed-status" role="status"></p>
+            <ul id="feed-posts" class="feed-posts" aria-label="Публикации"></ul>
+            <button id="feed-more" type="button" hidden>Показать ещё</button>
         </section>
         <section id="user-search" class="user-search" aria-label="Поиск" hidden>
             <div id="search-directory">
