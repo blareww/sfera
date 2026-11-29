@@ -43,7 +43,12 @@ require __DIR__ . '/app/bootstrap.php';
             <label><input name="enabled" type="checkbox"> Открыть регистрацию</label>
             <button>Сохранить настройку</button>
         </form>
-        <section class="feed" aria-labelledby="feed-title">
+        <nav class="home-nav" aria-label="Разделы сайта">
+            <button id="show-feed" type="button" aria-pressed="true">Лента</button>
+            <button id="show-search" type="button" aria-pressed="false">Поиск</button>
+            <button id="show-requests" type="button" aria-pressed="false">Заявки</button>
+        </nav>
+        <section id="feed" class="feed" aria-labelledby="feed-title">
             <h2 id="feed-title">Лента</h2>
             <div id="empty-feed" class="empty-feed">
                 <p class="empty-feed-title">Публикаций пока нет</p>
@@ -64,6 +69,32 @@ require __DIR__ . '/app/bootstrap.php';
                     <p id="preview-text"></p>
                 </div>
             </form>
+        </section>
+        <section id="user-search" class="user-search" aria-label="Поиск" hidden>
+            <div id="search-directory">
+                <h2 id="search-title">Поиск пользователей</h2>
+                <form id="search-form" role="search">
+                    <label for="search-query">Имя или логин</label>
+                    <input id="search-query" name="q" type="search" maxlength="80">
+                    <button class="primary-button" type="submit">Найти</button>
+                </form>
+                <p id="search-status" role="status"></p>
+                <ul id="search-results" class="search-results"></ul>
+                <button id="search-more" type="button" hidden>Показать ещё</button>
+            </div>
+            <section id="search-profile" aria-labelledby="profile-name" hidden>
+                <button id="back-to-search" type="button">Назад к результатам</button>
+                <h2 id="profile-name" tabindex="-1"></h2>
+                <p id="profile-username"></p>
+                <p id="friend-status" role="status"></p>
+                <button id="friend-action" class="primary-button" type="button" hidden></button>
+            </section>
+        </section>
+        <section id="friend-requests" class="user-search" aria-labelledby="requests-title" hidden>
+            <h2 id="requests-title">Входящие заявки</h2>
+            <p id="requests-status" role="status"></p>
+            <ul id="requests-results" class="request-results"></ul>
+            <button id="requests-more" type="button" hidden>Показать ещё</button>
         </section>
     </section>
     <noscript>Для входа включите JavaScript.</noscript>
