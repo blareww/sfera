@@ -13,6 +13,12 @@ const postText = document.querySelector('#post-text');
 const previewButton = document.querySelector('#preview-button');
 const postPreview = document.querySelector('#post-preview');
 const previewText = document.querySelector('#preview-text');
+const publishButton = document.querySelector('#publish-post');
+const composerError = document.querySelector('#composer-error');
+const feedStatus = document.querySelector('#feed-status');
+const feedPosts = document.querySelector('#feed-posts');
+const feedMore = document.querySelector('#feed-more');
+const postDateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' });
 const feed = document.querySelector('#feed');
 const feedButton = document.querySelector('#show-feed');
 const searchButton = document.querySelector('#show-search');
@@ -41,6 +47,9 @@ let profileUser = null;
 let profileVersion = 0;
 let requestsVersion = 0;
 let requestsBefore = null;
+let feedVersion = 0;
+let feedBefore = null;
+let publishVersion = 0;
 
 async function request(route, payload, parameters = {}) {
     const headers = { Accept: 'application/json' };
@@ -69,11 +78,18 @@ function show(user) {
     registration.open = false;
     registrationSettings.hidden = true;
     if (!user) {
+        ++publishVersion;
+        ++feedVersion;
+        postText.readOnly = false;
+        closeComposer.disabled = false;
         composer.reset();
-        previewButton.disabled = true;
-        postPreview.hidden = true;
-        previewText.textContent = '';
+        updateComposer();
+        feedPosts.replaceChildren();
+        feedStatus.textContent = '';
+        feedBefore = null;
+        feedMore.hidden = true;
         showComposer(false);
+        emptyFeed.hidden = true;
         setHomeSection('feed');
         searchVersion++;
         activeQuery = '';
@@ -169,8 +185,63 @@ logout.addEventListener('click', async () => {
 });
 
 function showComposer(open) {
-    emptyFeed.hidden = open;
+    openComposer.hidden = open;
     composer.hidden = !open;
+}
+
+function updateComposer() {
+    const unavailable = postText.readOnly || !postText.value.trim();
+    previewButton.disabled = unavailable;
+    publishButton.disabled = unavailable;
+    postPreview.hidden = true;
+    previewText.textContent = '';
+    composerError.hidden = true;
+    composerError.textContent = '';
+}
+
+function renderPost(post) {
+    const item = document.createElement('li');
+    item.className = 'feed-post';
+    const author = document.createElement('h3');
+    author.textContent = post.author.display_name;
+    const time = document.createElement('time');
+    time.dateTime = post.created_at;
+    time.textContent = postDateFormat.format(new Date(post.created_at));
+    const body = document.createElement('p');
+    body.textContent = post.body;
+    item.append(author, time, body);
+    return item;
+}
+
+async function loadFeed(before = null) {
+    const version = ++feedVersion;
+    feedMore.disabled = true;
+    feedStatus.textContent = 'Загрузка ленты…';
+    try {
+        const result = await request('posts', undefined, before ? { before } : {});
+        if (version !== feedVersion) {
+            return;
+        }
+        const items = result.posts.map(renderPost);
+        if (before) {
+            feedPosts.append(...items);
+        } else {
+            feedPosts.replaceChildren(...items);
+        }
+        feedBefore = result.next_before;
+        emptyFeed.hidden = feedPosts.childElementCount > 0;
+        feedStatus.textContent = '';
+    } catch (error) {
+        if (version === feedVersion) {
+            emptyFeed.hidden = true;
+            feedStatus.textContent = error.message;
+        }
+    } finally {
+        if (version === feedVersion) {
+            feedMore.disabled = false;
+            feedMore.hidden = !feedBefore;
+        }
+    }
 }
 
 openComposer.addEventListener('click', () => {
@@ -183,18 +254,49 @@ closeComposer.addEventListener('click', () => {
     openComposer.focus();
 });
 
-postText.addEventListener('input', () => {
-    previewButton.disabled = !postText.value.trim();
-    postPreview.hidden = true;
-    previewText.textContent = '';
-});
+postText.addEventListener('input', updateComposer);
 
-composer.addEventListener('submit', event => {
-    event.preventDefault();
+previewButton.addEventListener('click', () => {
     const text = postText.value.trim();
     if (text) {
         postPreview.hidden = false;
         previewText.textContent = text;
+    }
+});
+
+composer.addEventListener('submit', async event => {
+    event.preventDefault();
+    const body = postText.value.trim();
+    if (postText.readOnly || !body) {
+        return;
+    }
+    const version = ++publishVersion;
+    postText.readOnly = true;
+    closeComposer.disabled = true;
+    updateComposer();
+    try {
+        await request('posts', { body, visibility: 'friends' });
+        if (version === publishVersion) {
+            composer.reset();
+            showComposer(false);
+            if (!feed.hidden) {
+                openComposer.focus();
+            }
+            status.textContent = 'Публикация сохранена.';
+            loadFeed();
+        }
+    } catch (error) {
+        if (version === publishVersion) {
+            composerError.textContent = error.message;
+            composerError.hidden = false;
+        }
+    } finally {
+        if (version === publishVersion) {
+            postText.readOnly = false;
+            closeComposer.disabled = false;
+            previewButton.disabled = !postText.value.trim();
+            publishButton.disabled = previewButton.disabled;
+        }
     }
 });
 
@@ -306,7 +408,11 @@ async function loadUsers(query, before = null) {
     }
 }
 
-feedButton.addEventListener('click', () => setHomeSection('feed'));
+feedButton.addEventListener('click', () => {
+    setHomeSection('feed');
+    loadFeed();
+});
+feedMore.addEventListener('click', () => loadFeed(feedBefore));
 searchButton.addEventListener('click', () => {
     const opening = searchSection.hidden;
     setHomeSection('search');
@@ -397,6 +503,9 @@ async function refresh() {
     registration.hidden = Boolean(user) || !registration_open;
     registrationSettings.hidden = !can_manage_registration;
     registrationSettings.elements.enabled.checked = registration_enabled;
+    if (user) {
+        loadFeed();
+    }
 }
 
 refresh().catch(showError);
