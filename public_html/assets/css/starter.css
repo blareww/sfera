@@ -31,3 +31,24 @@ button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
 .post-preview { margin-top: 1rem; padding: .75rem; background: white; border-radius: .4rem; }
 .post-preview h4 { margin: 0 0 .5rem; }
 .post-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.home-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
+.home-nav button[aria-pressed="true"] { border: 1px solid #2345a4; background: #e9efff; color: #192238; }
+.user-search { margin-top: 1.5rem; }
+#search-form label { margin-bottom: .3rem; }
+#search-form button { margin-top: .75rem; }
+.search-results { list-style: none; margin: 1rem 0; padding: 0; }
+.search-results li + li { margin-top: .5rem; }
+.search-results button {
+    width: 100%;
+    border: 1px solid #dce2ef;
+    border-radius: .5rem;
+    background: #f7f9fc;
+    color: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+#profile-name { overflow-wrap: anywhere; }
+.request-results { list-style: none; margin: 1rem 0; padding: 0; }
+.request-results li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; border-bottom: 1px solid #dce2ef; }
+.request-results span { min-width: 0; overflow-wrap: anywhere; }
