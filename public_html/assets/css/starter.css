@@ -16,7 +16,7 @@ button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
 .empty-feed-title { margin: 0; font-weight: 700; }
 .composer h3 { margin-top: 0; }
 .composer label { margin-bottom: .4rem; }
-.composer textarea {
+.composer textarea, .comment-form textarea {
     box-sizing: border-box;
     display: block;
     width: 100%;
@@ -38,7 +38,17 @@ button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
 .feed-post + .feed-post { margin-top: .75rem; }
 .feed-post h3 { margin: 0 0 .3rem; overflow-wrap: anywhere; }
 .feed-post time { color: #4a5671; font-size: .9rem; }
-.feed-post p { margin: .75rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-post > p, .comments-list p { margin: .75rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.post-comments { margin-top: 1rem; border-top: 1px solid #dce2ef; padding-top: .75rem; }
+.post-comments summary { cursor: pointer; font-weight: 600; }
+.comments-status:empty { margin: 0; }
+.comments-list { list-style: none; margin: 0; padding: 0; }
+.comments-list li { margin-top: .65rem; padding: .75rem; border-radius: .4rem; background: white; }
+.comments-list strong { overflow-wrap: anywhere; }
+.comments-list p { margin-top: .35rem; }
+.comments-more, .comment-form { margin-top: .75rem; }
+.comment-form label { margin-bottom: .65rem; }
+.comment-form textarea { margin-top: .25rem; }
 
 .home-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
 .home-nav button[aria-pressed="true"] { border: 1px solid #2345a4; background: #e9efff; color: #192238; }

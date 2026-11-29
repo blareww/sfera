@@ -18,6 +18,7 @@ const composerError = document.querySelector('#composer-error');
 const feedStatus = document.querySelector('#feed-status');
 const feedPosts = document.querySelector('#feed-posts');
 const feedMore = document.querySelector('#feed-more');
+const postCommentsTemplate = document.querySelector('#post-comments-template');
 const postDateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' });
 const feed = document.querySelector('#feed');
 const feedButton = document.querySelector('#show-feed');
@@ -209,8 +210,106 @@ function renderPost(post) {
     time.textContent = postDateFormat.format(new Date(post.created_at));
     const body = document.createElement('p');
     body.textContent = post.body;
-    item.append(author, time, body);
+    item.append(author, time, body, renderPostComments(post.id));
     return item;
+}
+
+function renderComment(comment) {
+    const item = document.createElement('li');
+    const author = document.createElement('strong');
+    author.textContent = comment.author.display_name;
+    const body = document.createElement('p');
+    body.textContent = comment.body;
+    item.append(author, body);
+    return item;
+}
+
+function renderPostComments(postId) {
+    const panel = postCommentsTemplate.content.firstElementChild.cloneNode(true);
+    const status = panel.querySelector('.comments-status');
+    const list = panel.querySelector('.comments-list');
+    const more = panel.querySelector('.comments-more');
+    const form = panel.querySelector('form');
+    const input = form.elements.body;
+    const submit = form.querySelector('button');
+    let cursor = null;
+    let busy = false;
+
+    function updateButtons() {
+        submit.disabled = busy || !input.value.trim();
+        more.disabled = busy;
+    }
+
+    async function load(before = null) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        updateButtons();
+        status.textContent = 'Загрузка комментариев…';
+        try {
+            const parameters = { post_id: postId };
+            if (before) {
+                parameters.before = before;
+            }
+            const result = await request('comments', undefined, parameters);
+            const items = result.comments.map(renderComment);
+            if (before) {
+                list.append(...items);
+            } else {
+                list.replaceChildren(...items);
+            }
+            cursor = result.next_before;
+            more.textContent = 'Показать ещё комментарии';
+            more.hidden = !cursor;
+            form.hidden = false;
+            status.textContent = list.childElementCount ? '' : 'Комментариев пока нет.';
+        } catch (error) {
+            status.textContent = error.message;
+            more.textContent = 'Повторить загрузку';
+            more.hidden = false;
+            if (!before) {
+                cursor = null;
+                list.replaceChildren();
+                form.hidden = true;
+            }
+        } finally {
+            busy = false;
+            updateButtons();
+        }
+    }
+
+    panel.addEventListener('toggle', () => {
+        if (panel.open) {
+            load();
+        }
+    });
+    more.addEventListener('click', () => load(cursor));
+    input.addEventListener('input', updateButtons);
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const body = input.value.trim();
+        if (busy || !body) {
+            return;
+        }
+        busy = true;
+        input.readOnly = true;
+        updateButtons();
+        status.textContent = 'Сохраняем комментарий…';
+        try {
+            const result = await request('comments', { post_id: postId, body });
+            list.prepend(renderComment(result.comment));
+            form.reset();
+            status.textContent = 'Комментарий добавлен.';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            busy = false;
+            input.readOnly = false;
+            updateButtons();
+        }
+    });
+    return panel;
 }
 
 async function loadFeed(before = null) {
