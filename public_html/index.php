@@ -73,6 +73,20 @@ require __DIR__ . '/app/bootstrap.php';
             <p id="feed-status" role="status"></p>
             <ul id="feed-posts" class="feed-posts" aria-label="Публикации"></ul>
             <button id="feed-more" type="button" hidden>Показать ещё</button>
+            <template id="post-comments-template">
+                <details class="post-comments">
+                    <summary>Комментарии</summary>
+                    <p class="comments-status" role="status"></p>
+                    <ul class="comments-list" aria-label="Комментарии к публикации"></ul>
+                    <button class="comments-more" type="button" hidden>Показать ещё комментарии</button>
+                    <form class="comment-form" hidden>
+                        <label>Текст комментария
+                            <textarea name="body" rows="3" maxlength="1000" required></textarea>
+                        </label>
+                        <button class="primary-button" type="submit" disabled>Отправить комментарий</button>
+                    </form>
+                </details>
+            </template>
         </section>
         <section id="user-search" class="user-search" aria-label="Поиск" hidden>
             <div id="search-directory">
