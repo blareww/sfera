@@ -10,9 +10,15 @@ function postsController(): never
         createPost($viewer);
     }
 
-    $viewerId = (int) $viewer["id"];
     $pageSize = 30;
-    $posts = rows(
+    $posts = visiblePosts((int) $viewer["id"], 1, cursor() - 1, $pageSize + 1);
+    $next = count($posts) > $pageSize ? (string) $posts[$pageSize - 1]["id"] : null;
+    respond(["posts" => array_map(postResponse(...), array_slice($posts, 0, $pageSize)), "next_before" => $next]);
+}
+
+function visiblePosts(int $viewerId, int $firstId, int $lastId, int $limit): array
+{
+    return rows(
         "SELECT p.id, p.user_id, p.body, p.visibility, p.created_at, u.username, u.display_name
          FROM posts p
          JOIN users u ON u.id = p.user_id
@@ -20,17 +26,15 @@ function postsController(): never
              ON f.user_low = LEAST(p.user_id, ?)
             AND f.user_high = GREATEST(p.user_id, ?)
             AND f.status = 'accepted'
-         WHERE p.id < ? AND p.deleted_at IS NULL AND u.banned_at IS NULL
+         WHERE p.id BETWEEN ? AND ? AND p.deleted_at IS NULL AND u.banned_at IS NULL
            AND (p.user_id = ? OR p.visibility = 'all'
                 OR (p.visibility = 'friends' AND f.user_low IS NOT NULL))
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = p.user_id)
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocked_id = ? AND b.user_id = p.user_id)
            AND NOT EXISTS (SELECT 1 FROM hidden_posts h WHERE h.user_id = ? AND h.post_id = p.id)
-         ORDER BY p.id DESC LIMIT " . ($pageSize + 1),
-        [$viewerId, $viewerId, cursor(), $viewerId, $viewerId, $viewerId, $viewerId],
+         ORDER BY p.id DESC LIMIT " . $limit,
+        [$viewerId, $viewerId, $firstId, $lastId, $viewerId, $viewerId, $viewerId, $viewerId],
     );
-    $next = count($posts) > $pageSize ? (string) $posts[$pageSize - 1]["id"] : null;
-    respond(["posts" => array_map(postResponse(...), array_slice($posts, 0, $pageSize)), "next_before" => $next]);
 }
 
 function createPost(array $author): never
