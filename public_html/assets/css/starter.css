@@ -4,6 +4,10 @@ label { display: block; margin-bottom: 1rem; }
 input { box-sizing: border-box; display: block; width: 100%; padding: .6rem; margin-top: .3rem; font: inherit; }
 button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
 [hidden] { display: none !important; }
+#registration, #registration-settings { margin-top: 1rem; }
+#registration summary { cursor: pointer; }
+#register { margin-top: 1rem; }
+#registration-settings input[type="checkbox"] { display: inline; width: auto; margin: 0 .35rem 0 0; }
 @media (max-width: 40rem) { main { margin: 1rem; padding: 1.25rem; } }
 
 .feed { margin-top: 1.5rem; }
