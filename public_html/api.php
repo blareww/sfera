@@ -11,10 +11,11 @@ require __DIR__ . '/app/Http/AuthController.php';
 require __DIR__ . '/app/Http/SearchController.php';
 require __DIR__ . '/app/Http/FriendsController.php';
 require __DIR__ . '/app/Http/PostsController.php';
+require __DIR__ . '/app/Http/CommentsController.php';
 
 $route = $_GET['r'] ?? '';
 $friendRoutes = ['friend-status', 'friend-incoming', 'friend-request', 'friend-accept'];
-if (!in_array($route, ['bootstrap', 'login', 'logout', 'register', 'registration', 'search', 'posts', ...$friendRoutes], true)) {
+if (!in_array($route, ['bootstrap', 'login', 'logout', 'register', 'registration', 'search', 'posts', 'comments', ...$friendRoutes], true)) {
     Sfera\fail(404, 'Адрес не найден.');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
@@ -29,5 +30,8 @@ if (in_array($route, $friendRoutes, true)) {
 }
 if ($route === 'posts') {
     Sfera\postsController();
+}
+if ($route === 'comments') {
+    Sfera\commentsController();
 }
 Sfera\authController($route);
