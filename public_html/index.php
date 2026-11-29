@@ -25,10 +25,24 @@ require __DIR__ . '/app/bootstrap.php';
         <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
         <button>Войти</button>
     </form>
+    <details id="registration" hidden>
+        <summary>Зарегистрироваться</summary>
+        <form id="register">
+            <label>Имя в профиле <input name="display_name" maxlength="80" required></label>
+            <label>Логин <input name="username" autocomplete="username" pattern="[A-Za-z][A-Za-z0-9_]{2,31}" required></label>
+            <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+            <label>Пароль <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+            <button>Создать аккаунт</button>
+        </form>
+    </details>
     <section id="home" hidden>
         <h2>Главная</h2>
         <p id="greeting"></p>
         <button id="logout" type="button">Выйти</button>
+        <form id="registration-settings" hidden>
+            <label><input name="enabled" type="checkbox"> Открыть регистрацию</label>
+            <button>Сохранить настройку</button>
+        </form>
         <section class="feed" aria-labelledby="feed-title">
             <h2 id="feed-title">Лента</h2>
             <div id="empty-feed" class="empty-feed">

@@ -10,7 +10,7 @@ require __DIR__ . '/app/bootstrap.php';
 require __DIR__ . '/app/Http/AuthController.php';
 
 $route = $_GET['r'] ?? '';
-if (!in_array($route, ['bootstrap', 'login', 'logout'], true)) {
+if (!in_array($route, ['bootstrap', 'login', 'logout', 'register', 'registration'], true)) {
     Sfera\fail(404, 'Адрес не найден.');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
