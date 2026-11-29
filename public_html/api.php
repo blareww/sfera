@@ -8,13 +8,22 @@ if (!is_file(__DIR__ . '/config/local.php')) {
 }
 require __DIR__ . '/app/bootstrap.php';
 require __DIR__ . '/app/Http/AuthController.php';
+require __DIR__ . '/app/Http/SearchController.php';
+require __DIR__ . '/app/Http/FriendsController.php';
 
 $route = $_GET['r'] ?? '';
-if (!in_array($route, ['bootstrap', 'login', 'logout', 'register', 'registration'], true)) {
+$friendRoutes = ['friend-status', 'friend-incoming', 'friend-request', 'friend-accept'];
+if (!in_array($route, ['bootstrap', 'login', 'logout', 'register', 'registration', 'search', ...$friendRoutes], true)) {
     Sfera\fail(404, 'Адрес не найден.');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     Sfera\csrfCheck();
 }
 Sfera\rateLimit('request-ip', Sfera\ipHash(), 12000, 60);
+if ($route === 'search') {
+    Sfera\searchUsers();
+}
+if (in_array($route, $friendRoutes, true)) {
+    Sfera\friendsController($route);
+}
 Sfera\authController($route);

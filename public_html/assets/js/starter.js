@@ -13,9 +13,36 @@ const postText = document.querySelector('#post-text');
 const previewButton = document.querySelector('#preview-button');
 const postPreview = document.querySelector('#post-preview');
 const previewText = document.querySelector('#preview-text');
+const feed = document.querySelector('#feed');
+const feedButton = document.querySelector('#show-feed');
+const searchButton = document.querySelector('#show-search');
+const searchSection = document.querySelector('#user-search');
+const searchDirectory = document.querySelector('#search-directory');
+const searchForm = document.querySelector('#search-form');
+const searchStatus = document.querySelector('#search-status');
+const searchResults = document.querySelector('#search-results');
+const searchMore = document.querySelector('#search-more');
+const profile = document.querySelector('#search-profile');
+const profileName = document.querySelector('#profile-name');
+const profileUsername = document.querySelector('#profile-username');
+const friendStatus = document.querySelector('#friend-status');
+const friendAction = document.querySelector('#friend-action');
+const requestsButton = document.querySelector('#show-requests');
+const requestsSection = document.querySelector('#friend-requests');
+const requestsStatus = document.querySelector('#requests-status');
+const requestsResults = document.querySelector('#requests-results');
+const requestsMore = document.querySelector('#requests-more');
 let csrf;
+let searchVersion = 0;
+let activeQuery = '';
+let nextBefore = null;
+let selectedResult = null;
+let profileUser = null;
+let profileVersion = 0;
+let requestsVersion = 0;
+let requestsBefore = null;
 
-async function request(route, payload) {
+async function request(route, payload, parameters = {}) {
     const headers = { Accept: 'application/json' };
     const options = { headers };
     if (payload !== undefined) {
@@ -24,7 +51,8 @@ async function request(route, payload) {
         options.method = 'POST';
         options.body = JSON.stringify(payload);
     }
-    const response = await fetch('/api.php?r=' + route, options);
+    const query = new URLSearchParams({ r: route, ...parameters });
+    const response = await fetch('/api.php?' + query, options);
     const result = await response.json();
     if (!response.ok) {
         throw new Error(result.error?.message ?? 'Запрос не выполнен.');
@@ -46,6 +74,26 @@ function show(user) {
         postPreview.hidden = true;
         previewText.textContent = '';
         showComposer(false);
+        setHomeSection('feed');
+        searchVersion++;
+        activeQuery = '';
+        nextBefore = null;
+        selectedResult = null;
+        searchForm.reset();
+        searchResults.replaceChildren();
+        searchStatus.textContent = '';
+        searchMore.hidden = true;
+        searchDirectory.hidden = false;
+        profile.hidden = true;
+        profileName.textContent = '';
+        profileUsername.textContent = '';
+        profileUser = null;
+        profileVersion++;
+        requestsVersion++;
+        requestsBefore = null;
+        requestsResults.replaceChildren();
+        requestsStatus.textContent = '';
+        requestsMore.hidden = true;
     }
     status.textContent = '';
 }
@@ -149,6 +197,199 @@ composer.addEventListener('submit', event => {
         previewText.textContent = text;
     }
 });
+
+function setHomeSection(section) {
+    for (const [name, panel, button] of [
+        ['feed', feed, feedButton],
+        ['search', searchSection, searchButton],
+        ['requests', requestsSection, requestsButton],
+    ]) {
+        const active = name === section;
+        panel.hidden = !active;
+        button.setAttribute('aria-pressed', String(active));
+    }
+}
+
+function showFriendStatus(state) {
+    const messages = {
+        outgoing: 'Заявка отправлена.',
+        incoming: 'Этот пользователь отправил вам заявку.',
+        accepted: 'В друзьях',
+        closed: 'Пользователь отключил заявки в друзья.',
+    };
+    friendStatus.textContent = messages[state] ?? '';
+    friendAction.hidden = state !== 'none' && state !== 'incoming';
+    friendAction.dataset.route = state === 'incoming' ? 'friend-accept' : 'friend-request';
+    friendAction.textContent = state === 'incoming' ? 'Принять заявку' : 'Добавить в друзья';
+}
+
+async function loadFriendStatus(user) {
+    const version = ++profileVersion;
+    friendAction.hidden = true;
+    friendStatus.textContent = 'Загрузка…';
+    try {
+        const result = await request('friend-status', undefined, { user_id: user.id });
+        if (version === profileVersion) {
+            showFriendStatus(result.status);
+        }
+    } catch (error) {
+        if (version === profileVersion) {
+            friendStatus.textContent = error.message;
+        }
+    }
+}
+
+friendAction.addEventListener('click', async () => {
+    const version = profileVersion;
+    const user = profileUser;
+    friendAction.disabled = true;
+    try {
+        const result = await request(friendAction.dataset.route, { user_id: user.id });
+        if (version === profileVersion) {
+            showFriendStatus(result.status);
+        }
+    } catch (error) {
+        if (version === profileVersion) {
+            friendStatus.textContent = error.message;
+        }
+    } finally {
+        friendAction.disabled = false;
+    }
+});
+
+async function loadUsers(query, before = null) {
+    const version = ++searchVersion;
+    activeQuery = query;
+    searchMore.hidden = true;
+    searchStatus.textContent = 'Загрузка…';
+    if (!before) {
+        nextBefore = null;
+        searchResults.replaceChildren();
+    }
+    try {
+        const parameters = { q: query };
+        if (before) {
+            parameters.before = before;
+        }
+        const result = await request('search', undefined, parameters);
+        if (version !== searchVersion) {
+            return;
+        }
+        for (const user of result.users) {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = user.display_name + ' (@' + user.username + ')';
+            button.addEventListener('click', () => {
+                selectedResult = button;
+                profileUser = user;
+                profileName.textContent = user.display_name;
+                profileUsername.textContent = '@' + user.username;
+                searchDirectory.hidden = true;
+                profile.hidden = false;
+                profileName.focus();
+                loadFriendStatus(user);
+            });
+            item.append(button);
+            searchResults.append(item);
+        }
+        nextBefore = result.next_before;
+        searchStatus.textContent = searchResults.childElementCount ? '' : 'Пользователи не найдены.';
+    } catch (error) {
+        if (version === searchVersion) {
+            searchStatus.textContent = error.message;
+        }
+    } finally {
+        if (version === searchVersion) {
+            searchMore.hidden = !nextBefore;
+        }
+    }
+}
+
+feedButton.addEventListener('click', () => setHomeSection('feed'));
+searchButton.addEventListener('click', () => {
+    const opening = searchSection.hidden;
+    setHomeSection('search');
+    if (opening && searchDirectory.hidden === false) {
+        searchForm.elements.q.focus();
+        if (!searchResults.childElementCount) {
+            loadUsers(searchForm.elements.q.value.trim());
+        }
+    }
+    if (opening && profileUser) {
+        loadFriendStatus(profileUser);
+    }
+});
+searchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    loadUsers(searchForm.elements.q.value.trim());
+});
+searchMore.addEventListener('click', () => loadUsers(activeQuery, nextBefore));
+document.querySelector('#back-to-search').addEventListener('click', () => {
+    profileUser = null;
+    profileVersion++;
+    profile.hidden = true;
+    searchDirectory.hidden = false;
+    selectedResult?.focus();
+});
+
+async function loadIncomingRequests(before = null) {
+    const version = ++requestsVersion;
+    requestsMore.hidden = true;
+    requestsStatus.textContent = 'Загрузка…';
+    if (!before) {
+        requestsBefore = null;
+        requestsResults.replaceChildren();
+    }
+    try {
+        const result = await request('friend-incoming', undefined, before ? { before } : {});
+        if (version !== requestsVersion) {
+            return;
+        }
+        for (const user of result.users) {
+            const item = document.createElement('li');
+            const name = document.createElement('span');
+            name.textContent = user.display_name + ' (@' + user.username + ')';
+            const accept = document.createElement('button');
+            accept.type = 'button';
+            accept.textContent = 'Принять';
+            accept.setAttribute('aria-label', 'Принять заявку от ' + user.username);
+            accept.addEventListener('click', async () => {
+                accept.disabled = true;
+                try {
+                    await request('friend-accept', { user_id: user.id });
+                    if (item.isConnected) {
+                        name.textContent += ' — в друзьях';
+                        accept.remove();
+                    }
+                } catch (error) {
+                    if (item.isConnected) {
+                        requestsStatus.textContent = error.message;
+                        accept.disabled = false;
+                    }
+                }
+            });
+            item.append(name, accept);
+            requestsResults.append(item);
+        }
+        requestsBefore = result.next_before;
+        requestsStatus.textContent = requestsResults.childElementCount ? '' : 'Входящих заявок пока нет.';
+    } catch (error) {
+        if (version === requestsVersion) {
+            requestsStatus.textContent = error.message;
+        }
+    } finally {
+        if (version === requestsVersion) {
+            requestsMore.hidden = !requestsBefore;
+        }
+    }
+}
+
+requestsButton.addEventListener('click', () => {
+    setHomeSection('requests');
+    loadIncomingRequests();
+});
+requestsMore.addEventListener('click', () => loadIncomingRequests(requestsBefore));
 
 async function refresh() {
     const { user, registration_open, registration_enabled, can_manage_registration } = await request('bootstrap');
