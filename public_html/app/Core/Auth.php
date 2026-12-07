@@ -3,14 +3,13 @@ declare(strict_types=1);
 namespace Sfera;
 function startSession(): void
 {
-    $secure =
-        config()["environment"] === "production" ||
-        ($_SERVER["HTTPS"] ?? "") === "on";
+    $secure = httpsRequest();
     ini_set("session.use_strict_mode", "1");
     ini_set("session.use_only_cookies", "1");
     ini_set("session.use_trans_sid", "0");
     ini_set("session.gc_maxlifetime", (string) config()["session_absolute"]);
-    session_name($secure ? "__Host-sfera" : "sfera_local");
+    $plainCookie = config()["environment"] === "production" ? "sfera_http" : "sfera_local";
+    session_name($secure ? "__Host-sfera" : $plainCookie);
     session_save_path(config()["storage"] . "/sessions");
     session_set_cookie_params([
         "lifetime" => 0,

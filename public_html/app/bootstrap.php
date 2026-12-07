@@ -84,7 +84,8 @@ if (PHP_SAPI !== "cli") {
     $config = config();
     if (
         $config["environment"] === "production" &&
-        ($_SERVER["HTTPS"] ?? "") !== "on"
+        ($config["allow_http"] ?? false) !== true &&
+        !httpsRequest()
     ) {
         header("Location: " . rtrim($config["base_url"], "/") . "/", true, 308);
         exit();
