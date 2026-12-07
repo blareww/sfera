@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
-use function Sfera\{hashPassword, migrateDatabase};
+use function Sfera\{hashPassword, httpsRequest, migrateDatabase};
+
+require __DIR__ . '/app/Core/Security.php';
 
 ini_set('display_errors', '0');
 header('Content-Type: text/html; charset=utf-8');
@@ -9,10 +11,6 @@ header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-a
 if (is_file(__DIR__ . '/config/local.php')) {
     http_response_code(404);
     exit;
-}
-if (($_SERVER['HTTPS'] ?? '') !== 'on') {
-    http_response_code(403);
-    exit('Откройте установщик по HTTPS.');
 }
 if (PHP_VERSION_ID < 80200) {
     exit('Включите PHP 8.2 или новее в настройках сайта.');
@@ -34,11 +32,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $mysql8 = ($_POST['mysql'] ?? '') === '8';
     $options['db-host'] = $mysql8 ? '127.0.0.1' : 'localhost';
     $options['db-port'] = $mysql8 ? '3308' : '3306';
-    $options['url'] = 'https://' . ($_SERVER['HTTP_HOST'] ?? '');
+    $https = httpsRequest();
+    $options['url'] = ($https ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? '');
     $web = __DIR__;
     $root = dirname($web);
     require $web . '/app/Core/Migrations.php';
-    require $web . '/app/Core/Security.php';
     header('Content-Type: text/plain; charset=utf-8');
     umask(0077);
 
@@ -77,9 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ) {
             throw new InvalidArgumentException('Нужны логин администратора (3–32 символа a–z, 0–9, _, первая буква), email и пароль администратора (12–72 байта).');
         }
-        $local = $url === 'http://127.0.0.1:8080';
-        if (!$local && (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?/?$~iD', $url))) {
-            throw new InvalidArgumentException('Укажите адрес HTTPS без пути или используйте локальный адрес по умолчанию.');
+        if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('~^https?://[a-z0-9.-]+(?::[0-9]+)?/?$~iD', $url)) {
+            throw new InvalidArgumentException('Откройте установщик по корректному адресу сайта.');
         }
 
         $stage = 'блокировка установки';
@@ -119,13 +116,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $keyFile = $vault . '/message-key.php';
         $config = require $web . '/config/config.example.php';
-        $config['environment'] = $local ? 'local' : 'production';
+        $config['environment'] = 'production';
         $config['base_url'] = rtrim($url, '/');
+        $config['allow_http'] = !$https;
         $config['db'] = ['dsn' => $dsn, 'user' => $dbUser, 'password' => $dbPassword];
         $config['app_key'] = bin2hex(random_bytes(32));
         $config['storage'] = $vault;
         $config['message_key_file'] = $keyFile;
-        $config['hsts'] = !$local;
+        $config['hsts'] = $https;
 
         $temporaryLoader = $web . '/config/.sfera-config-' . bin2hex(random_bytes(12));
         $files = [
@@ -191,6 +189,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Установка Sfera</title>
 <main><h1>Установка Sfera</h1>
+<?php if (!httpsRequest()): ?>
+<p>По HTTP код установки и пароли передаются без шифрования.</p>
+<?php endif; ?>
 <form method="post" action="/install.php">
 <p><label>Код установки <input name="token" type="password" required></label></p>
 <fieldset><legend>Пустая база SpaceWeb</legend>
