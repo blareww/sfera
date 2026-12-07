@@ -1,8 +1,9 @@
 <?php
 // Установщик создаёт config/local.php автоматически. Этот файл — справка для разработчика.
 return [
-    "environment" => "production", // HTTPS обязателен. local/testing — только для разработки.
+    "environment" => "production", // local/testing — только для разработки.
     "base_url" => "https://example.com",
+    "allow_http" => false, // Установщик включает для сайта, настроенного по HTTP.
     "db" => [
         "dsn" => "mysql:host=localhost;dbname=ACCOUNT_sfera;charset=utf8mb4",
         "user" => "ACCOUNT_sfera",
