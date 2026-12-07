@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 namespace Sfera;
+function httpsRequest(): bool
+{
+    return ($_SERVER["HTTPS"] ?? "") === "on";
+}
 function securityHeaders(): void
 {
     header(
@@ -15,7 +19,7 @@ function securityHeaders(): void
     header("Cross-Origin-Resource-Policy: same-origin");
     header("X-Robots-Tag: noindex, nofollow, noarchive");
     header("Cache-Control: private, no-store, max-age=0");
-    if (config()["environment"] === "production" && config()["hsts"]) {
+    if (httpsRequest() && config()["environment"] === "production" && config()["hsts"]) {
         header("Strict-Transport-Security: max-age=31536000");
     }
 }
@@ -26,8 +30,16 @@ function csrfToken(): string
 function csrfCheck(): void
 {
     $origin = $_SERVER["HTTP_ORIGIN"] ?? null;
-    if ($origin !== null && $origin !== rtrim(config()["base_url"], "/")) {
-        fail(403, "Запрос с другого сайта запрещён.");
+    if ($origin !== null) {
+        $config = config();
+        $expectedOrigin = rtrim($config["base_url"], "/");
+        if (($config["allow_http"] ?? false) === true) {
+            $scheme = httpsRequest() ? "https" : "http";
+            $expectedOrigin = $scheme . substr($expectedOrigin, strpos($expectedOrigin, ":"));
+        }
+        if ($origin !== $expectedOrigin) {
+            fail(403, "Запрос с другого сайта запрещён.");
+        }
     }
     if (($_SERVER["HTTP_SEC_FETCH_SITE"] ?? "") === "cross-site") {
         fail(403, "Запрос с другого сайта запрещён.");
