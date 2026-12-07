@@ -28,7 +28,7 @@ function searchUsers(): never
         array_pop($results);
     }
     respond([
-        "users" => $results,
+        "users" => array_map(withAvatar(...), $results),
         "next_before" => $hasMore ? (string) $results[$pageSize - 1]["id"] : null,
     ]);
 }

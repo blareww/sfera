@@ -17,10 +17,7 @@ function commentsController(): never
             fail(404, "Публикация не найдена.");
         }
         if ($write) {
-            $body = field($data, "body", 1000, 1);
-            if (preg_match('/^\s*$/uD', $body)) {
-                fail(422, "Введите текст комментария.");
-            }
+            $body = contentBody($data, true);
             query("INSERT INTO comments(post_id,user_id,body) VALUES(?,?,?)", [$postId, $viewerId, $body]);
             $commentId = db()->lastInsertId();
             $comment = one("SELECT id, user_id, body, created_at FROM comments WHERE id = ?", [$commentId]);
@@ -51,10 +48,10 @@ function commentResponse(array $comment): array
         "id" => (int) $comment["id"],
         "body" => $comment["body"],
         "created_at" => str_replace(" ", "T", $comment["created_at"]) . "Z",
-        "author" => [
+        "author" => withAvatar([
             "id" => (int) $comment["user_id"],
             "username" => $comment["username"],
             "display_name" => $comment["display_name"],
-        ],
+        ]),
     ];
 }
