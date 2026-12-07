@@ -5,7 +5,20 @@ const logout = document.querySelector('#logout');
 const registration = document.querySelector('#registration');
 const register = document.querySelector('#register');
 const registrationSettings = document.querySelector('#registration-settings');
+const adminButton = document.querySelector('#show-admin');
+const adminPanel = document.querySelector('#admin-panel');
+const adminStatus = document.querySelector('#admin-status');
+const moreButton = document.querySelector('#show-more');
+const morePanel = document.querySelector('#more-panel');
+const moreAvatar = document.querySelector('#more-avatar');
+const listAvatarTemplate = document.querySelector('#list-avatar-template');
+const moreName = document.querySelector('#more-profile-name');
+const moreId = document.querySelector('#more-profile-id');
+const ownProfileButton = document.querySelector('#show-own-profile');
+const colorScheme = document.querySelector('#color-scheme');
+const systemScheme = window.matchMedia('(prefers-color-scheme: dark)');
 const emptyFeed = document.querySelector('#empty-feed');
+const postCreate = document.querySelector('#post-create');
 const openComposer = document.querySelector('#open-composer');
 const closeComposer = document.querySelector('#close-composer');
 const composer = document.querySelector('#composer');
@@ -19,6 +32,7 @@ const feedStatus = document.querySelector('#feed-status');
 const feedPosts = document.querySelector('#feed-posts');
 const feedMore = document.querySelector('#feed-more');
 const postCommentsTemplate = document.querySelector('#post-comments-template');
+const contentActionsTemplate = document.querySelector('#content-actions-template');
 const postDateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' });
 const feed = document.querySelector('#feed');
 const feedButton = document.querySelector('#show-feed');
@@ -39,7 +53,38 @@ const requestsSection = document.querySelector('#friend-requests');
 const requestsStatus = document.querySelector('#requests-status');
 const requestsResults = document.querySelector('#requests-results');
 const requestsMore = document.querySelector('#requests-more');
+const profilePosts = document.querySelector('#profile-posts');
+const profileMore = document.querySelector('#profile-more');
+const profileFriends = document.querySelector('#profile-friends');
+const profileFriendsSummary = document.querySelector('#profile-friends-summary');
+const profileFriendsStatus = document.querySelector('#profile-friends-status');
+const profileFriendsList = document.querySelector('#profile-friends-list');
+const profileFriendsMore = document.querySelector('#profile-friends-more');
+const profileStatus = document.querySelector('#profile-status');
+const profileEdit = document.querySelector('#profile-edit');
+const profileEditor = document.querySelector('#profile-editor');
+const editorStatus = document.querySelector('#profile-editor-status');
+const accountSettingsButton = document.querySelector('#show-account-settings');
+const accountSettings = document.querySelector('#account-settings');
+const accountStatus = document.querySelector('#account-settings-status');
+const editProfile = document.querySelector('#edit-profile');
+const editAvatar = document.querySelector('#edit-avatar');
+const changePassword = document.querySelector('#change-password');
+const deleteAccount = document.querySelector('#delete-account');
+const removeAvatar = document.querySelector('#remove-avatar');
+const friendsListButton = document.querySelector('#show-friends-list');
+const incomingListButton = document.querySelector('#show-incoming-list');
+const outgoingListButton = document.querySelector('#show-outgoing-list');
 let csrf;
+let currentAccount = null;
+let moreVersion = 0;
+let profileDetailsVersion = 0;
+let profileBefore = null;
+let profileReturn = 'search';
+let profileFriendsBefore = null;
+let profileFriendsVersion = 0;
+let settingsVersion = 0;
+let friendListMode = 'friends';
 let searchVersion = 0;
 let activeQuery = '';
 let nextBefore = null;
@@ -52,14 +97,46 @@ let feedVersion = 0;
 let feedBefore = null;
 let publishVersion = 0;
 
+function storedTheme() {
+    try {
+        const theme = localStorage.getItem('sfera-color-scheme');
+        return ['system', 'light', 'dark'].includes(theme) ? theme : 'system';
+    } catch {
+        return 'system';
+    }
+}
+
+function applyTheme() {
+    const preference = colorScheme.value;
+    document.documentElement.dataset.theme = preference === 'system'
+        ? (systemScheme.matches ? 'dark' : 'light')
+        : preference;
+}
+
+colorScheme.value = storedTheme();
+applyTheme();
+colorScheme.addEventListener('change', () => {
+    applyTheme();
+    try {
+        localStorage.setItem('sfera-color-scheme', colorScheme.value);
+    } catch {
+        // The current page still uses the selected theme without storage.
+    }
+});
+systemScheme.addEventListener('change', applyTheme);
+
 async function request(route, payload, parameters = {}) {
     const headers = { Accept: 'application/json' };
     const options = { headers };
     if (payload !== undefined) {
-        headers['Content-Type'] = 'application/json';
         headers['X-CSRF-Token'] = csrf;
         options.method = 'POST';
-        options.body = JSON.stringify(payload);
+        if (payload instanceof FormData) {
+            options.body = payload;
+        } else {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(payload);
+        }
     }
     const query = new URLSearchParams({ r: route, ...parameters });
     const response = await fetch('/api.php?' + query, options);
@@ -72,12 +149,12 @@ async function request(route, payload, parameters = {}) {
 }
 
 function show(user) {
-    document.querySelector('#greeting').textContent = user ? 'Вы вошли как ' + user.display_name + '.' : '';
+    currentAccount = user;
     login.hidden = Boolean(user);
     home.hidden = !user;
     registration.hidden = true;
     registration.open = false;
-    registrationSettings.hidden = true;
+    adminButton.hidden = true;
     if (!user) {
         ++publishVersion;
         ++feedVersion;
@@ -86,10 +163,10 @@ function show(user) {
         composer.reset();
         updateComposer();
         feedPosts.replaceChildren();
+        feedPosts.inert = false;
         feedStatus.textContent = '';
         feedBefore = null;
         feedMore.hidden = true;
-        showComposer(false);
         emptyFeed.hidden = true;
         setHomeSection('feed');
         searchVersion++;
@@ -106,6 +183,23 @@ function show(user) {
         profileUsername.textContent = '';
         profileUser = null;
         profileVersion++;
+        profileDetailsVersion++;
+        resetProfileFriends();
+        settingsVersion++;
+        moreVersion++;
+        moreName.textContent = '';
+        moreId.textContent = '';
+        renderAvatar(moreAvatar, null);
+        editorStatus.textContent = '';
+        accountStatus.textContent = '';
+        adminStatus.textContent = '';
+        profilePosts.replaceChildren();
+        profileStatus.textContent = '';
+        for (const form of [editProfile, editAvatar, changePassword, deleteAccount]) {
+            form.reset();
+        }
+        renderAvatar(document.querySelector('#settings-avatar'), null);
+        renderAvatar(document.querySelector('#profile-avatar'), null);
         requestsVersion++;
         requestsBefore = null;
         requestsResults.replaceChildren();
@@ -163,9 +257,9 @@ registrationSettings.addEventListener('submit', async event => {
     try {
         const result = await request('registration', { enabled: checkbox.checked });
         checkbox.checked = result.registration_enabled;
-        status.textContent = checkbox.checked ? 'Регистрация открыта.' : 'Регистрация закрыта.';
+        adminStatus.textContent = checkbox.checked ? 'Регистрация открыта.' : 'Регистрация закрыта.';
     } catch (error) {
-        showError(error);
+        adminStatus.textContent = error.message;
     } finally {
         checkbox.disabled = false;
         submit.disabled = false;
@@ -185,11 +279,6 @@ logout.addEventListener('click', async () => {
     }
 });
 
-function showComposer(open) {
-    openComposer.hidden = open;
-    composer.hidden = !open;
-}
-
 function updateComposer() {
     const unavailable = postText.readOnly || !postText.value.trim();
     previewButton.disabled = unavailable;
@@ -203,25 +292,161 @@ function updateComposer() {
 function renderPost(post) {
     const item = document.createElement('li');
     item.className = 'feed-post';
-    const author = document.createElement('h3');
-    author.textContent = post.author.display_name;
-    const time = document.createElement('time');
-    time.dateTime = post.created_at;
-    time.textContent = postDateFormat.format(new Date(post.created_at));
     const body = document.createElement('p');
+    body.className = 'content-body';
     body.textContent = post.body;
-    item.append(author, time, body, renderPostComments(post.id));
+    item.append(renderContentAuthor(post.author, post.created_at, 'post-author'), body);
+    if (Number(post.author.id) === Number(currentAccount?.id)) {
+        addContentActions(item, 'post', post.id, body, () => {
+            if (!feed.hidden) {
+                loadFeed();
+            } else if (!searchSection.hidden && profileUser) {
+                loadProfilePosts();
+            }
+        });
+    }
+    item.append(renderPostComments(post.id));
     return item;
 }
 
 function renderComment(comment) {
     const item = document.createElement('li');
-    const author = document.createElement('strong');
-    author.textContent = comment.author.display_name;
     const body = document.createElement('p');
+    body.className = 'content-body';
     body.textContent = comment.body;
-    item.append(author, body);
+    item.append(renderContentAuthor(comment.author, comment.created_at, 'comment-author'), body);
+    if (Number(comment.author.id) === Number(currentAccount?.id)) {
+        addContentActions(item, 'comment', comment.id, body);
+    }
     return item;
+}
+
+function renderContentAuthor(user, createdAt, className) {
+    const header = document.createElement('header');
+    header.className = 'content-author ' + className;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'content-author-link';
+    const details = document.createElement('span');
+    const name = document.createElement('strong');
+    name.textContent = user.display_name;
+    button.setAttribute('aria-label', 'Открыть профиль ' + user.display_name);
+    const time = renderPublicationTime(createdAt);
+    details.append(name, time);
+    button.append(listAvatar(user), details);
+    header.append(button);
+    button.addEventListener('click', () => {
+        if (feed.contains(button)) {
+            openProfile(user, button, 'feed');
+            return;
+        }
+        if (Number(user.id) === Number(profileUser?.id)) {
+            profileName.focus();
+            return;
+        }
+        openProfile(user, null, {
+            user: profileUser, trigger: selectedResult, back: profileReturn, openFriends: profileFriends.open,
+        });
+    });
+    return header;
+}
+
+function renderPublicationTime(createdAt) {
+    const time = document.createElement('time');
+    time.dateTime = createdAt;
+    time.textContent = postDateFormat.format(new Date(createdAt));
+    return time;
+}
+
+function addContentActions(item, kind, id, body, onDelete = () => {}) {
+    const comment = kind === 'comment';
+    const key = kind + '-' + id;
+    item.dataset.entryKey = key;
+    const controls = contentActionsTemplate.content.cloneNode(true);
+    const menu = controls.querySelector('details');
+    const trigger = menu.querySelector('summary');
+    const edit = controls.querySelector('.content-edit');
+    const remove = controls.querySelector('.content-delete');
+    const form = controls.querySelector('form');
+    const field = form.elements.body;
+    const submit = form.querySelector('button[type="submit"]');
+    const cancel = form.querySelector('.content-cancel');
+    const feedback = controls.querySelector('.content-feedback');
+    const label = comment ? 'Удалить комментарий' : 'Удалить публикацию';
+    const matchingEntries = () => document.querySelectorAll('[data-entry-key="' + key + '"]');
+
+    trigger.setAttribute('aria-label', comment ? 'Действия с комментарием' : 'Действия с публикацией');
+    remove.setAttribute('aria-label', label);
+    form.querySelector('label span').textContent = comment ? 'Новый текст комментария' : 'Новый текст публикации';
+    field.maxLength = comment ? 1000 : 2000;
+
+    menu.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && menu.open) {
+            menu.open = false;
+            trigger.focus();
+        }
+    });
+    edit.addEventListener('click', () => {
+        menu.open = false;
+        menu.hidden = true;
+        feedback.textContent = '';
+        field.value = body.textContent;
+        form.hidden = false;
+        field.focus();
+    });
+    const closeEditor = () => {
+        form.hidden = true;
+        menu.hidden = false;
+        trigger.focus();
+    };
+    cancel.addEventListener('click', () => {
+        feedback.textContent = '';
+        closeEditor();
+    });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const text = field.value.trim();
+        if (field.readOnly || !text) {
+            return;
+        }
+        field.readOnly = true;
+        submit.disabled = true;
+        cancel.disabled = true;
+        feedback.textContent = '';
+        try {
+            const result = await request(kind + '-edit', { id, body: text });
+            for (const rendered of matchingEntries()) {
+                rendered.querySelector(':scope > .content-body').textContent = result.body;
+            }
+            closeEditor();
+            feedback.textContent = 'Изменения сохранены.';
+        } catch (error) {
+            feedback.textContent = error.message;
+        } finally {
+            field.readOnly = false;
+            submit.disabled = false;
+            cancel.disabled = false;
+        }
+    });
+    remove.addEventListener('click', async () => {
+        if (!window.confirm(label + '?')) {
+            return;
+        }
+        menu.open = false;
+        menu.hidden = true;
+        try {
+            await request(kind + '-delete', { id });
+            for (const rendered of matchingEntries()) {
+                rendered.remove();
+            }
+            onDelete();
+        } catch (error) {
+            menu.hidden = false;
+            trigger.focus();
+            feedback.textContent = error.message;
+        }
+    });
+    item.append(controls);
 }
 
 function renderPostComments(postId) {
@@ -314,6 +539,7 @@ function renderPostComments(postId) {
 
 async function loadFeed(before = null) {
     const version = ++feedVersion;
+    feedPosts.inert = !before;
     feedMore.disabled = true;
     feedStatus.textContent = 'Загрузка ленты…';
     try {
@@ -337,6 +563,7 @@ async function loadFeed(before = null) {
         }
     } finally {
         if (version === feedVersion) {
+            feedPosts.inert = false;
             feedMore.disabled = false;
             feedMore.hidden = !feedBefore;
         }
@@ -344,13 +571,13 @@ async function loadFeed(before = null) {
 }
 
 openComposer.addEventListener('click', () => {
-    showComposer(true);
+    setHomeSection('create');
     postText.focus();
 });
 
 closeComposer.addEventListener('click', () => {
-    showComposer(false);
-    openComposer.focus();
+    feedButton.click();
+    document.querySelector('#feed-title').focus();
 });
 
 postText.addEventListener('input', updateComposer);
@@ -377,9 +604,9 @@ composer.addEventListener('submit', async event => {
         await request('posts', { body, visibility: 'friends' });
         if (version === publishVersion) {
             composer.reset();
-            showComposer(false);
-            if (!feed.hidden) {
-                openComposer.focus();
+            if (!postCreate.hidden) {
+                setHomeSection('feed');
+                document.querySelector('#feed-title').focus();
             }
             status.textContent = 'Публикация сохранена.';
             loadFeed();
@@ -402,12 +629,20 @@ composer.addEventListener('submit', async event => {
 function setHomeSection(section) {
     for (const [name, panel, button] of [
         ['feed', feed, feedButton],
+        ['create', postCreate, openComposer],
         ['search', searchSection, searchButton],
         ['requests', requestsSection, requestsButton],
+        ['more', morePanel, moreButton],
     ]) {
         const active = name === section;
         panel.hidden = !active;
         button.setAttribute('aria-pressed', String(active));
+    }
+    profileEditor.hidden = section !== 'editor';
+    accountSettings.hidden = section !== 'account';
+    adminPanel.hidden = section !== 'admin';
+    if (section === 'editor' || section === 'account' || section === 'admin') {
+        moreButton.setAttribute('aria-pressed', 'true');
     }
 }
 
@@ -419,9 +654,17 @@ function showFriendStatus(state) {
         closed: 'Пользователь отключил заявки в друзья.',
     };
     friendStatus.textContent = messages[state] ?? '';
-    friendAction.hidden = state !== 'none' && state !== 'incoming';
-    friendAction.dataset.route = state === 'incoming' ? 'friend-accept' : 'friend-request';
-    friendAction.textContent = state === 'incoming' ? 'Принять заявку' : 'Добавить в друзья';
+    const actions = {
+        none: ['friend-request', 'Добавить в друзья'],
+        outgoing: ['friend-cancel', 'Отменить заявку'],
+        incoming: ['friend-accept', 'Принять заявку'],
+        accepted: ['friend-remove', 'Удалить из друзей'],
+    };
+    const action = actions[state];
+    friendAction.hidden = !action;
+    if (action) {
+        [friendAction.dataset.route, friendAction.textContent] = action;
+    }
 }
 
 async function loadFriendStatus(user) {
@@ -443,11 +686,23 @@ async function loadFriendStatus(user) {
 friendAction.addEventListener('click', async () => {
     const version = profileVersion;
     const user = profileUser;
+    const route = friendAction.dataset.route;
+    if (!user || (route === 'friend-remove' && !window.confirm('Удалить из друзей?'))) {
+        return;
+    }
     friendAction.disabled = true;
     try {
-        const result = await request(friendAction.dataset.route, { user_id: user.id });
+        const result = await request(route, { user_id: user.id });
         if (version === profileVersion) {
-            showFriendStatus(result.status);
+            if (route === 'friend-remove') {
+                resetProfileFriends();
+                loadFriendStatus(user);
+            } else {
+                showFriendStatus(result.status);
+            }
+            if (route === 'friend-accept' || route === 'friend-remove') {
+                loadProfilePosts();
+            }
         }
     } catch (error) {
         if (version === profileVersion) {
@@ -455,6 +710,304 @@ friendAction.addEventListener('click', async () => {
         }
     } finally {
         friendAction.disabled = false;
+    }
+});
+
+function renderAvatar(image, user) {
+    const badge = image.parentElement;
+    const placeholder = badge.querySelector('.avatar-initial');
+    const name = user?.display_name?.trim() || user?.username || '';
+    const characters = Array.from(name);
+    placeholder.textContent = (characters.find(character => /\p{L}/u.test(character)) ?? characters[0] ?? '?').toUpperCase();
+    badge.hidden = !user;
+    placeholder.hidden = false;
+    image.hidden = true;
+    if (user?.avatar) {
+        image.onload = () => {
+            image.hidden = false;
+            placeholder.hidden = true;
+        };
+        image.onerror = () => {
+            placeholder.hidden = false;
+            image.hidden = true;
+        };
+        image.src = '/api.php?r=avatar&user_id=' + encodeURIComponent(user.id) + '&v=' + Date.now();
+    } else {
+        image.onload = null;
+        image.onerror = null;
+        image.removeAttribute('src');
+    }
+}
+
+function listAvatar(user) {
+    const badge = listAvatarTemplate.content.firstElementChild.cloneNode(true);
+    renderAvatar(badge.querySelector('img'), user);
+    return badge;
+}
+
+function userButton(user, onClick) {
+    const button = document.createElement('button');
+    const label = document.createElement('span');
+    button.type = 'button';
+    button.className = 'user-button';
+    label.textContent = user.display_name + ' (@' + user.username + ')';
+    button.append(listAvatar(user), label);
+    button.addEventListener('click', () => onClick(button));
+    return button;
+}
+
+function showMore() {
+    const user = currentAccount;
+    if (!user) {
+        return;
+    }
+    const version = ++moreVersion;
+    setHomeSection('more');
+    moreName.textContent = user.display_name;
+    moreId.textContent = 'ID ' + user.id;
+    renderAvatar(moreAvatar, user);
+    document.querySelector('#more-title').focus();
+    request('profile').then(details => {
+        if (version === moreVersion) {
+            moreName.textContent = details.display_name;
+            renderAvatar(moreAvatar, details);
+        }
+    }).catch(error => {
+        if (version === moreVersion) {
+            showError(error);
+        }
+    });
+}
+
+moreButton.addEventListener('click', showMore);
+const mainSectionButtons = { feed: feedButton, search: searchButton, friends: requestsButton };
+for (const button of morePanel.querySelectorAll('[data-open-section]')) {
+    button.addEventListener('click', () => mainSectionButtons[button.dataset.openSection].click());
+}
+
+function openProfile(user, trigger = null, back = 'search', openFriends = false) {
+    resetProfileFriends();
+    profileUser = user;
+    selectedResult = trigger;
+    profileReturn = back;
+    setHomeSection('search');
+    searchDirectory.hidden = true;
+    profile.hidden = false;
+    profileName.textContent = user.display_name;
+    profileUsername.textContent = '@' + user.username;
+    document.querySelector('#profile-bio').textContent = '';
+    renderAvatar(document.querySelector('#profile-avatar'), user);
+    profileEdit.hidden = Number(user.id) !== Number(currentAccount?.id);
+    const backLabels = { requests: 'Назад к друзьям', more: 'Назад в меню', search: 'Назад к поиску', feed: 'Назад к ленте' };
+    document.querySelector('#back-to-search').textContent = typeof back === 'string' ? backLabels[back] : 'Назад к профилю';
+    profileName.focus();
+    loadFriendStatus(user);
+    loadProfilePosts(null, openFriends);
+}
+
+async function loadProfilePosts(before = null, openFriends = false) {
+    const version = ++profileDetailsVersion;
+    const user = profileUser;
+    profileMore.hidden = true;
+    profileStatus.textContent = 'Загрузка…';
+    if (!before) {
+        profilePosts.replaceChildren();
+        profileBefore = null;
+    }
+    try {
+        const parameters = { user_id: user.id };
+        if (before) {
+            parameters.before = before;
+        } else {
+            const details = await request('profile', undefined, parameters);
+            if (version !== profileDetailsVersion) {
+                return;
+            }
+            profileName.textContent = details.display_name;
+            document.querySelector('#profile-bio').textContent = details.bio;
+            renderAvatar(document.querySelector('#profile-avatar'), details);
+            if (details.friends_count === null) {
+                resetProfileFriends();
+            } else {
+                profileFriendsSummary.textContent = 'Друзья (' + details.friends_count + ')';
+                profileFriends.hidden = false;
+                if (openFriends) {
+                    profileFriends.open = true;
+                }
+            }
+        }
+        const result = await request('posts', undefined, parameters);
+        if (version === profileDetailsVersion) {
+            profilePosts.append(...result.posts.map(renderPost));
+            profileBefore = result.next_before;
+            profileStatus.textContent = profilePosts.childElementCount ? '' : 'Публикаций пока нет.';
+        }
+    } catch (error) {
+        if (version === profileDetailsVersion) {
+            profileStatus.textContent = error.message;
+        }
+    } finally {
+        if (version === profileDetailsVersion) {
+            profileMore.hidden = !profileBefore;
+        }
+    }
+}
+
+function resetProfileFriends() {
+    profileFriendsVersion++;
+    profileFriendsBefore = null;
+    profileFriends.open = false;
+    profileFriends.hidden = true;
+    profileFriendsList.replaceChildren();
+    profileFriendsStatus.textContent = '';
+    profileFriendsMore.hidden = true;
+}
+
+async function loadProfileFriends(before = null) {
+    const user = profileUser;
+    if (!user || profileFriends.hidden || !profileFriends.open) {
+        return;
+    }
+    const version = ++profileFriendsVersion;
+    profileFriendsMore.hidden = true;
+    if (!before) {
+        profileFriendsList.replaceChildren();
+        profileFriendsBefore = null;
+    }
+    profileFriendsStatus.textContent = 'Загрузка…';
+    try {
+        const parameters = { user_id: user.id };
+        if (before) {
+            parameters.before = before;
+        }
+        const result = await request('profile-friends', undefined, parameters);
+        if (version !== profileFriendsVersion) {
+            return;
+        }
+        const origin = { user, trigger: selectedResult, back: profileReturn, openFriends: true };
+        for (const friend of result.users) {
+            const item = document.createElement('li');
+            item.append(userButton(friend, () => openProfile(friend, null, origin)));
+            profileFriendsList.append(item);
+        }
+        profileFriendsBefore = result.next_before;
+        profileFriendsStatus.textContent = profileFriendsList.childElementCount ? '' : 'Список друзей пока пуст.';
+    } catch (error) {
+        if (version === profileFriendsVersion) {
+            profileFriendsStatus.textContent = error.message;
+        }
+    } finally {
+        if (version === profileFriendsVersion) {
+            profileFriendsMore.hidden = !profileFriendsBefore;
+        }
+    }
+}
+
+profileFriends.addEventListener('toggle', () => loadProfileFriends());
+profileFriendsMore.addEventListener('click', () => loadProfileFriends(profileFriendsBefore));
+profileMore.addEventListener('click', () => loadProfilePosts(profileBefore));
+ownProfileButton.addEventListener('click', () => openProfile(currentAccount, ownProfileButton, 'more'));
+document.querySelector('#settings-back').addEventListener('click', () => openProfile(currentAccount, ownProfileButton, 'more'));
+accountSettingsButton.addEventListener('click', () => {
+    setHomeSection('account');
+    document.querySelector('#account-settings-title').focus();
+});
+adminButton.addEventListener('click', () => {
+    if (!adminButton.hidden) {
+        setHomeSection('admin');
+        document.querySelector('#admin-title').focus();
+    }
+});
+
+profileEdit.addEventListener('click', async () => {
+    const version = settingsVersion;
+    setHomeSection('editor');
+    document.querySelector('#profile-editor-title').focus();
+    editorStatus.textContent = 'Загрузка профиля…';
+    editProfile.hidden = true;
+    try {
+        const user = await request('profile');
+        if (version !== settingsVersion) {
+            return;
+        }
+        editProfile.elements.display_name.value = user.display_name;
+        editProfile.elements.bio.value = user.bio;
+        editProfile.hidden = false;
+        showSettingsAvatar(user.avatar);
+        editorStatus.textContent = '';
+    } catch (error) {
+        if (version === settingsVersion) {
+            editorStatus.textContent = error.message;
+        }
+    }
+});
+
+function showSettingsAvatar(avatar) {
+    renderAvatar(document.querySelector('#settings-avatar'), { ...currentAccount, avatar });
+    removeAvatar.hidden = !avatar;
+}
+
+for (const [form, route, feedback, success] of [
+    [editProfile, 'profile-save', editorStatus, 'Профиль сохранён.'],
+    [editAvatar, 'avatar-upload', editorStatus, 'Аватар сохранён.'],
+    [changePassword, 'password-change', accountStatus, 'Пароль изменён.'],
+    [deleteAccount, 'account-delete', accountStatus, 'Аккаунт удалён.'],
+]) {
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (form === deleteAccount && !window.confirm('Удалить аккаунт и его данные?')) {
+            return;
+        }
+        const version = settingsVersion;
+        const submit = form.querySelector('button');
+        const data = new FormData(form);
+        submit.disabled = true;
+        try {
+            const result = await request(route, form === editAvatar ? data : Object.fromEntries(data));
+            if (version !== settingsVersion) {
+                return;
+            }
+            if (form === editProfile) {
+                currentAccount.display_name = result.display_name;
+                showSettingsAvatar(result.avatar);
+            } else {
+                form.reset();
+            }
+            if (form === editAvatar) {
+                showSettingsAvatar(result.avatar);
+            }
+            if (form === deleteAccount) {
+                show(null);
+                await refresh();
+                status.textContent = success;
+            } else {
+                feedback.textContent = success;
+            }
+        } catch (error) {
+            if (version === settingsVersion) {
+                feedback.textContent = error.message;
+            }
+        } finally {
+            submit.disabled = false;
+        }
+    });
+}
+
+removeAvatar.addEventListener('click', async () => {
+    const version = settingsVersion;
+    removeAvatar.disabled = true;
+    try {
+        const result = await request('avatar-remove', {});
+        if (version === settingsVersion) {
+            showSettingsAvatar(result.avatar);
+            editorStatus.textContent = 'Аватар удалён.';
+        }
+    } catch (error) {
+        if (version === settingsVersion) {
+            editorStatus.textContent = error.message;
+        }
+    } finally {
+        removeAvatar.disabled = false;
     }
 });
 
@@ -478,19 +1031,7 @@ async function loadUsers(query, before = null) {
         }
         for (const user of result.users) {
             const item = document.createElement('li');
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = user.display_name + ' (@' + user.username + ')';
-            button.addEventListener('click', () => {
-                selectedResult = button;
-                profileUser = user;
-                profileName.textContent = user.display_name;
-                profileUsername.textContent = '@' + user.username;
-                searchDirectory.hidden = true;
-                profile.hidden = false;
-                profileName.focus();
-                loadFriendStatus(user);
-            });
+            const button = userButton(user, trigger => openProfile(user, trigger));
             item.append(button);
             searchResults.append(item);
         }
@@ -513,17 +1054,15 @@ feedButton.addEventListener('click', () => {
 });
 feedMore.addEventListener('click', () => loadFeed(feedBefore));
 searchButton.addEventListener('click', () => {
-    const opening = searchSection.hidden;
+    profileUser = null;
+    resetProfileFriends();
+    profileVersion++;
+    profileDetailsVersion++;
+    profile.hidden = true;
+    searchDirectory.hidden = false;
     setHomeSection('search');
-    if (opening && searchDirectory.hidden === false) {
-        searchForm.elements.q.focus();
-        if (!searchResults.childElementCount) {
-            loadUsers(searchForm.elements.q.value.trim());
-        }
-    }
-    if (opening && profileUser) {
-        loadFriendStatus(profileUser);
-    }
+    searchForm.elements.q.focus();
+    loadUsers(searchForm.elements.q.value.trim());
 });
 searchForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -531,14 +1070,60 @@ searchForm.addEventListener('submit', event => {
 });
 searchMore.addEventListener('click', () => loadUsers(activeQuery, nextBefore));
 document.querySelector('#back-to-search').addEventListener('click', () => {
+    if (typeof profileReturn !== 'string') {
+        const previous = profileReturn;
+        openProfile(previous.user, previous.trigger, previous.back, previous.openFriends);
+        return;
+    }
     profileUser = null;
+    resetProfileFriends();
     profileVersion++;
+    profileDetailsVersion++;
     profile.hidden = true;
     searchDirectory.hidden = false;
+    setHomeSection(profileReturn);
+    if (profileReturn === 'feed') {
+        selectedResult?.focus();
+        return;
+    }
+    if (profileReturn === 'requests') {
+        loadFriendList(friendListMode);
+        requestsButton.focus();
+        return;
+    }
+    if (profileReturn === 'more') {
+        showMore();
+        ownProfileButton.focus();
+        return;
+    }
+    if (!searchResults.childElementCount) {
+        loadUsers(searchForm.elements.q.value.trim());
+        searchForm.elements.q.focus();
+    }
     selectedResult?.focus();
 });
 
-async function loadIncomingRequests(before = null) {
+const friendLists = {
+    friends: {
+        button: friendsListButton, route: 'friend-list', action: 'friend-remove',
+        label: 'Удалить из друзей', accessibleLabel: 'Удалить из друзей', empty: 'Список друзей пока пуст.',
+    },
+    incoming: {
+        button: incomingListButton, route: 'friend-incoming', action: 'friend-accept',
+        label: 'Принять', accessibleLabel: 'Принять заявку от', empty: 'Входящих заявок пока нет.',
+    },
+    outgoing: {
+        button: outgoingListButton, route: 'friend-outgoing', action: 'friend-cancel',
+        label: 'Отменить заявку', accessibleLabel: 'Отменить заявку для', empty: 'Отправленных заявок пока нет.',
+    },
+};
+
+async function loadFriendList(mode, before = null) {
+    friendListMode = mode;
+    const list = friendLists[mode];
+    for (const [name, tab] of Object.entries(friendLists)) {
+        tab.button.setAttribute('aria-pressed', String(mode === name));
+    }
     const version = ++requestsVersion;
     requestsMore.hidden = true;
     requestsStatus.textContent = 'Загрузка…';
@@ -547,38 +1132,39 @@ async function loadIncomingRequests(before = null) {
         requestsResults.replaceChildren();
     }
     try {
-        const result = await request('friend-incoming', undefined, before ? { before } : {});
+        const result = await request(list.route, undefined, before ? { before } : {});
         if (version !== requestsVersion) {
             return;
         }
         for (const user of result.users) {
             const item = document.createElement('li');
-            const name = document.createElement('span');
-            name.textContent = user.display_name + ' (@' + user.username + ')';
-            const accept = document.createElement('button');
-            accept.type = 'button';
-            accept.textContent = 'Принять';
-            accept.setAttribute('aria-label', 'Принять заявку от ' + user.username);
-            accept.addEventListener('click', async () => {
-                accept.disabled = true;
+            const name = userButton(user, trigger => openProfile(user, trigger, 'requests'));
+            const action = document.createElement('button');
+            action.type = 'button';
+            action.textContent = list.label;
+            action.setAttribute('aria-label', list.accessibleLabel + ' ' + user.username);
+            action.addEventListener('click', async () => {
+                if (mode === 'friends' && !window.confirm('Удалить из друзей?')) {
+                    return;
+                }
+                action.disabled = true;
                 try {
-                    await request('friend-accept', { user_id: user.id });
-                    if (item.isConnected) {
-                        name.textContent += ' — в друзьях';
-                        accept.remove();
+                    await request(list.action, { user_id: user.id });
+                    if (version === requestsVersion) {
+                        loadFriendList(mode);
                     }
                 } catch (error) {
-                    if (item.isConnected) {
+                    if (version === requestsVersion) {
                         requestsStatus.textContent = error.message;
-                        accept.disabled = false;
+                        action.disabled = false;
                     }
                 }
             });
-            item.append(name, accept);
+            item.append(name, action);
             requestsResults.append(item);
         }
         requestsBefore = result.next_before;
-        requestsStatus.textContent = requestsResults.childElementCount ? '' : 'Входящих заявок пока нет.';
+        requestsStatus.textContent = requestsResults.childElementCount ? '' : list.empty;
     } catch (error) {
         if (version === requestsVersion) {
             requestsStatus.textContent = error.message;
@@ -592,15 +1178,18 @@ async function loadIncomingRequests(before = null) {
 
 requestsButton.addEventListener('click', () => {
     setHomeSection('requests');
-    loadIncomingRequests();
+    loadFriendList('friends');
 });
-requestsMore.addEventListener('click', () => loadIncomingRequests(requestsBefore));
+for (const [mode, list] of Object.entries(friendLists)) {
+    list.button.addEventListener('click', () => loadFriendList(mode));
+}
+requestsMore.addEventListener('click', () => loadFriendList(friendListMode, requestsBefore));
 
 async function refresh() {
     const { user, registration_open, registration_enabled, can_manage_registration } = await request('bootstrap');
     show(user);
     registration.hidden = Boolean(user) || !registration_open;
-    registrationSettings.hidden = !can_manage_registration;
+    adminButton.hidden = !can_manage_registration;
     registrationSettings.elements.enabled.checked = registration_enabled;
     if (user) {
         loadFeed();
