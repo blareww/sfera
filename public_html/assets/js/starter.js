@@ -627,6 +627,7 @@ composer.addEventListener('submit', async event => {
 });
 
 function setHomeSection(section) {
+    status.textContent = '';
     for (const [name, panel, button] of [
         ['feed', feed, feedButton],
         ['create', postCreate, openComposer],
@@ -713,18 +714,41 @@ friendAction.addEventListener('click', async () => {
     }
 });
 
+function tintProfileCover(cover, photo) {
+    const sample = document.createElement('canvas');
+    sample.width = 2;
+    sample.height = 1;
+    const context = sample.getContext('2d');
+    if (!context) return;
+    context.drawImage(photo, 0, 0, 2, 1);
+    const colors = context.getImageData(0, 0, 2, 1).data;
+    cover.style.setProperty('--cover-left', `rgb(${colors[0]} ${colors[1]} ${colors[2]})`);
+    cover.style.setProperty('--cover-right', `rgb(${colors[4]} ${colors[5]} ${colors[6]})`);
+}
+
 function renderAvatar(image, user) {
     const badge = image.parentElement;
     const placeholder = badge.querySelector('.avatar-initial');
     const name = user?.display_name?.trim() || user?.username || '';
     const characters = Array.from(name);
     placeholder.textContent = (characters.find(character => /\p{L}/u.test(character)) ?? characters[0] ?? '?').toUpperCase();
+    const trigger = image.id === 'profile-avatar' ? document.querySelector('#view-avatar') : null;
+    const cover = trigger ? document.querySelector('.profile-cover') : null;
+    if (cover) {
+        cover.style.removeProperty('--cover-left');
+        cover.style.removeProperty('--cover-right');
+        trigger.hidden = true;
+    }
     badge.hidden = !user;
     placeholder.hidden = false;
     image.hidden = true;
     if (user?.avatar) {
         image.onload = () => {
             image.hidden = false;
+            if (cover) {
+                trigger.hidden = false;
+                tintProfileCover(cover, image);
+            }
             placeholder.hidden = true;
         };
         image.onerror = () => {
@@ -799,7 +823,9 @@ function openProfile(user, trigger = null, back = 'search', openFriends = false)
     renderAvatar(document.querySelector('#profile-avatar'), user);
     profileEdit.hidden = Number(user.id) !== Number(currentAccount?.id);
     const backLabels = { requests: 'Назад к друзьям', more: 'Назад в меню', search: 'Назад к поиску', feed: 'Назад к ленте' };
-    document.querySelector('#back-to-search').textContent = typeof back === 'string' ? backLabels[back] : 'Назад к профилю';
+    const backButton = document.querySelector('#back-to-search');
+    backButton.title = typeof back === 'string' ? backLabels[back] : 'Назад к профилю';
+    backButton.setAttribute('aria-label', backButton.title);
     profileName.focus();
     loadFriendStatus(user);
     loadProfilePosts(null, openFriends);
@@ -908,9 +934,49 @@ profileFriendsMore.addEventListener('click', () => loadProfileFriends(profileFri
 profileMore.addEventListener('click', () => loadProfilePosts(profileBefore));
 ownProfileButton.addEventListener('click', () => openProfile(currentAccount, ownProfileButton, 'more'));
 document.querySelector('#settings-back').addEventListener('click', () => openProfile(currentAccount, ownProfileButton, 'more'));
+const settingsList = document.querySelector('#settings-list');
+const settingsBack = document.querySelector('#settings-list-back');
+function selectSettings(button) {
+    document.querySelector('#delete-disclosure').open = false;
+    deleteAccount.reset();
+    const section = button?.dataset.settings;
+    const title = document.querySelector('#account-settings-title');
+    title.textContent = button?.textContent || 'Настройки аккаунта';
+    accountStatus.textContent = '';
+    settingsList.hidden = Boolean(section);
+    settingsBack.hidden = !section;
+    for (const id of ['appearance', 'security']) {
+        document.getElementById(id).hidden = id !== section;
+    }
+    title.focus();
+}
+for (const button of settingsList.querySelectorAll('button')) {
+    button.addEventListener('click', () => selectSettings(button));
+}
+settingsBack.addEventListener('click', () => {
+    const previous = settingsList.querySelector('[data-settings="' +
+        (document.querySelector('#appearance').hidden ? 'security' : 'appearance') + '"]');
+    selectSettings(null);
+    previous.focus();
+});
+
+const avatarDialog = document.querySelector('#avatar-dialog');
+const viewAvatar = document.querySelector('#view-avatar');
+viewAvatar.addEventListener('click', () => {
+    const photo = document.querySelector('#profile-avatar');
+    if (photo.hidden) return;
+    const largePhoto = avatarDialog.querySelector('img');
+    largePhoto.src = photo.currentSrc;
+    largePhoto.alt = 'Аватар ' + profileName.textContent;
+    avatarDialog.showModal();
+});
+avatarDialog.addEventListener('click', event => {
+    if (event.target === avatarDialog) avatarDialog.close();
+});
+
 accountSettingsButton.addEventListener('click', () => {
     setHomeSection('account');
-    document.querySelector('#account-settings-title').focus();
+    selectSettings(null);
 });
 adminButton.addEventListener('click', () => {
     if (!adminButton.hidden) {
